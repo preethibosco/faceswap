@@ -1,0 +1,60 @@
+used gemini pro for prompt draft generation 
+
+
+Role: You are an expert Compiler Engineer and Static Analysis specialist.Task: Write a complete, production-grade optimizing compiler component for "BuritoJava" using JavaCC and JTB. The goal is to detect assignments to final variables and uninitialized variable usage through formal Data-Flow Analysis.Operational Requirements:Main File: P1.java.Input/Output: Standard input (< P.java) and Standard output.Output Strings: Exactly "No issue with variables.", "Final variable being assigned.", or "Uninitialized variable found."Language Semantics: * Variables are declared correctly (no type errors).Shadowing is allowed (local scopes shadow outer scopes).The final keyword must be strictly respected.Technical Constraints & Design Patterns:Core Methodology: Use Reaching Definitions analysis.Data Structure: Implement a Bit Vector (e.g., java.util.BitSet) to represent the sets of definitions. Each bit index maps to a unique variable definition in the program.Design Pattern: Use the Visitor Pattern (extending JTB's GJDepthFirst) to first build the Control Flow Graph (CFG) and then compute the fixed-point iteration for the data-flow equations:$$OUT[B] = GEN[B] \cup (IN[B] - KILL[B])$$Definite Assignment: A variable is "initialized" at a point $p$ if and only if every reaching definition of that variable at $p$ is an assignment (not the "undefined" initial state).Requirements for the Response:Complete Code: Provide the full source for P1.java, the CFGNode structure, and the DataFlowVisitor.Scope Management: Use a Stack of Maps for the Symbol Table to correctly map variable names to Bit Vector indices, accounting for shadowing.Control Flow Logic: Explicitly handle if-else and while loops by correctly merging bitsets at join points.Reference Validation: Briefly explain how this Bit Vector approach mirrors the Lattice Theory used in modern industrial compilers like LLVM or the OpenJDK.Reasoning for this ApproachWhy Reaching Definitions? Unlike a simple traversal, Reaching Definitions can prove a variable is "uninitialized" even in complex loops where a variable might be assigned in one iteration but read in the next.Why Bit Vectors? They are the standard for high-performance data-flow analysis because set operations (Union/Intersection/Difference) translate to fast bitwise OR/AND/NOT.
+
+the files buritojava.jj has language RE. the jtb & javacc jar are also rpovided in llm folder. use java -jar jtb132.jar buritojava.jj
+java -cp javacc-7.0.13.jar org.javacc.parser.Main jtb.out.jj
+javac P1.java
+java P1 < TC1.java
+to generate generic template implementation.
+
+use llm/Test folder for reference test to pass.
+i am sharing next assignments as well here. they need not be implemented but folder structure, design & architecture plan should be done based on them as well
+
+for reference only dont implement now.
+Assignment 2: Intermediate Code Generation
+This assignment is the second part of a multi part project to write an optimizing compiler for BuritoJava. We start with a BuritoJava programs and generate programs in TACoJava format. Akin to a standard optimizing compiler, in this assignment, we will implement a module that translates programs in a high level language (BuritoJava) to programs in intermediate form (TacoJava).
+
+Use JTB and JavaCC and write in Java one or more visitors which translate BuritoJava programs to TACoJava form. Your main file should be called P2.java, if P.java contains a program to be simplified then
+
+java P2 < P.java > P1.java
+
+should create P1.java in TACoJava form and is semantically equivalent to P.java. Note, your program must take input from standard input and write to standard output (so that we can use redirection).
+
+To check that a program is in BuritoJava form, you could tie the BuritoJava.jj and Main.java to build a parser. After that compile and execute the generated code to ensure that the output of the generated code matches that of the input code. A sample Main.java can be found here.
+
+Grading policy
+Your homework will be graded for a total of 100 marks. Of these 40 marks will be for the public testcases, and 60 marks for the TA testcases.
+Assignment 3: Conditional Constant Propagation.
+This assignment is the third part of a multi part project to write an optimizing compiler for Minijava. We start with TACoJava programs and after doing constant propagation (P3), generate optimized programs in TACoJava2 format.
+
+Use JTB and JavaCC, to write in Java one or more visitors which implement Intra procedural conditional constant propagation. Your main file should be called P3.java, if P.java contains a program to be optimized in TACoJava form then
+
+java P3 < P.java > Pc.java
+
+should create Pc.java in TACoJava2 form and is semantically equivalent to P.java with some of the variables replaced with constants. Note, your program must take input program from standard input and write to standard output (so that we can use redirection).
+
+Grading policy
+Your homework will be graded for a total of 100 marks. 20 marks for the contributed testcases and 80 marks for the TAs testcases.
+[ under development ]
+
+Assignment 4: Function Inlining.
+This assignment is the fourth part of a multi part project to write an optimizing compiler for Minijava. We start with FunkyTACoJava (very similar to TACoJava) programs and after doing function inling, generate programs back in TACoJava programs.
+
+Use JTB and JavaCC, to write in Java one or more visitors which implement function inlining (provided it is profitable). Your main file should be called P4.java, if P.java contains a program to be optimized in FunkyTACoJava form, then
+
+java P4 < P.java > Pf.java
+
+should create Pf.java in FunkyTACoJava2 form and is semantically equivalent to P.java with some function calls inlined (as specified in the input FunkyTACoJava program). Use the discussed CHA (class hierarchy analysis) to identify and inline the monorphic calls. Note, your program must take input program from standard input and write to standard output (so that we can use redirection).
+
+Grading policy
+Your homework will be graded for a total of 100 marks.
+
+
+
+
+
+running the propmt in claude code sonnet 4.6
+
+Accepted all default access / run /change policy requests

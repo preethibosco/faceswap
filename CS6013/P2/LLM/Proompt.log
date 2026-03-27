@@ -1,0 +1,195 @@
+== P2 Prompt Log: BuritoJava -> TACoJava Translation ==
+Date: 2026-03-27
+
+=== Prompt 1: Initial Planning ===
+Task: Make a plan for P2 assignment - translate BuritoJava programs to TACoJava (three-address code intermediate form).
+Tools: JTB + JavaCC, Java visitors.
+Entry point: P2.java, reads stdin, writes stdout.
+Command: java P2 < P.java > P1.java
+
+=== Prompt 2: Grammar Analysis ===
+Analyzed buritojava.jj and tacojava.jj to identify key differences:
+1. All expression operands must be Identifiers in TACoJava (not PrimaryExpressions)
+2. No 'final' keyword in TACoJava
+3. No '&' (AND) or '|' (OR) operators in TACoJava
+4. No BracketExpression in TACoJava
+5. 'return' must return an Identifier
+6. print/if/while conditions must use Identifier
+7. Array/field assignments: all slots must be Identifiers
+8. MainClass expanded from single PrintStatement to VarDecl* + Statement*
+9. New FieldRead production in TACoJava
+
+=== Prompt 3: Architecture Design ===
+Designed two-pass architecture:
+- Pass 1 (TypeCollector): Collects method return types and class field types per class
+- Pass 2 (TranslateVisitor): Walks BuritoJava AST, emits TACoJava code
+- TranslateContext: Per-method context with temp counter, declarations, statements
+
+Visitor convention:
+- Expression visitors return TACoJava expression string (e.g., "a + b")
+- PrimaryExpression visitors return simple identifier (creating temps for literals, this, new, !, (expr))
+- Statement visitors return null, populate context's statement list
+
+=== Prompt 4: Build Pipeline Setup ===
+Commands:
+  cp ../../P1/llm/jtb132.jar ../../P1/llm/javacc-7.0.13.jar .
+  java -jar jtb132.jar buritojava.jj
+  java -cp javacc-7.0.13.jar org.javacc.parser.Main jtb.out.jj
+  javac P2.java
+
+=== Prompt 5: TranslateContext Implementation ===
+Created TranslateContext.java with:
+- Temp counter and temp declaration list
+- Statement accumulator
+- Var declaration list (for method body original declarations)
+- Type maps from TypeCollector
+- mark()/since() for while/for loop condition re-evaluation
+- newTemp(type), addStmt(stmt), addVarDecl(decl) methods
+
+=== Prompt 6: TypeCollector Implementation ===
+Created TypeCollector.java extending GJVoidDepthFirst<String>:
+- Visits ClassDeclaration/ClassExtendsDeclaration
+- Records className -> {methodName -> returnType}
+- Records className -> {fieldName -> type}
+- Handles inheritance (copies parent maps)
+
+=== Prompt 7: TranslateVisitor Implementation ===
+Created TranslateVisitor.java extending GJDepthFirst<String, TranslateContext>:
+
+Structural visitors:
+- Goal: visits MainClass + TypeDeclarations
+- MainClass: creates context, flattens print expression, emits VarDecls + Stmts
+- ClassDeclaration/ClassExtendsDeclaration: emits header, fields, visits methods
+- MethodDeclaration: creates context, processes VarDecls (simple->decl, final->decl+assignment),
+  processes statements, flattens return expression, emits body
+
+Statement visitors:
+- AssignmentStatement: flatten RHS to expression string
+- ArrayAssignmentStatement: flatten index + value to identifiers
+- FieldAssignmentStatement: flatten object + value to identifiers
+- PrintStatement: flatten arg to identifier
+- IfStatement: flatten condition to identifier, emit both branches
+- WhileStatement: flatten condition, re-emit condition computation at end of loop body
+- ForStatement: all temp computations before for, condition re-computation at end of body
+- Block: visit each statement sequentially
+
+Expression flattening:
+- Binary ops (Plus, Minus, Times, Compare): visit both PrimaryExpression operands, return "left op right"
+- AND: if(aId) { t = bId; } else { t = false; }
+- OR: if(aId) { t = true; } else { t = bId; }
+- ArrayLookup/ArrayLength: flatten operands to identifiers
+- MessageSend: flatten receiver + args, infer return type from TypeCollector
+
+PrimaryExpression -> Identifier:
+- IntegerLiteral: int tN; tN = <lit>;
+- TrueLiteral/FalseLiteral: boolean tN; tN = true/false;
+- ThisExpression: ClassName tN; tN = this; (always temp since 'this' is not an Identifier token)
+- ArrayAllocationExpression: int[] tN; tN = new int[sizeId];
+- AllocationExpression: ClassName tN; tN = new ClassName();
+- NotExpression: boolean tN; tN = !innerId;
+- BracketExpression: flatten inner expression, ensureId with inferred type
+
+=== Prompt 8: P2.java Entry Point ===
+Created P2.java:
+- Parses stdin via BuritoJavaParser
+- Pass 1: TypeCollector collects type info
+- Pass 2: TranslateVisitor translates to TACoJava on stdout
+
+=== Prompt 9: Bug Fixes ===
+1. ForStatement: Fixed update temp placement - moved from inside loop body to before the for loop
+2. FieldAssignment with 'this': Fixed isSimpleIdentifier() to reject "this", "true", "false"
+   since these are not Identifier tokens in TACoJava grammar
+3. ThisExpression: Changed to always create a temp variable since 'this' cannot appear
+   as an Identifier in binary ops or field assignments
+4. Type inference: Added lastExprType tracking for BracketExpression to use correct type
+   when wrapping MessageSend results (e.g., Helper, not int)
+5. MessageSend type inference: inferMessageSendType() looks up method return type from TypeCollector
+
+=== Prompt 10: Testing ===
+Built TACoJava parser verifier (tacoverify/TacoCheck.java) from tacojava.jj.
+All 12 test cases pass:
+- TC1: Simple literal print (42)
+- TC2: Methods, final, for-loop, AND operator (90)
+- TC3: Fields, arrays, this, field assignment (230)
+- TC4: OR operator, boolean logic (1)
+- TC5: While loop (45)
+- TC6: Nested expressions with brackets (35)
+- TC7: Inheritance (42)
+- TC8: Array operations, array.length (150)
+- TC9: NOT expression (2)
+- TC10: Recursion with this.method() (3628800)
+- TC11: Chained method calls, MessageSend type inference (99)
+- TC12: NOT MessageSend (!this.isPositive(5)) (1)
+
+Each test validates:
+1. Output is valid TACoJava (parses with TACoJava parser)
+2. Output is semantically equivalent (compiles and produces same result as original)
+
+=== Prompt 11: Detailed Grammar Diff & Nuance Analysis ===
+Performed precise diff of buritojava.jj vs tacojava.jj grammar and token sections.
+References: https://www.cse.iitm.ac.in/~krishna/cs6013/buritojava.html
+            https://www.cse.iitm.ac.in/~krishna/cs6013/tacojava.html
+
+TOKEN differences:
+- BuritoJava has TIMES "*", AND "&", OR "|", FINAL "final" as named tokens
+- TACoJava lacks all four named tokens (but "*" still works as inline literal)
+- Key: & and | operators are completely absent from TACoJava
+
+Grammar differences (complete list of 19 nuances):
+1.  &/AND operator: BuritoJava has AndExpression (PrimExpr & PrimExpr), TACoJava has none
+2.  |/OR operator: BuritoJava has ORExpression (PrimExpr | PrimExpr), TACoJava has none
+3.  * token: Named TIMES in BuritoJava, anonymous inline in TACoJava (still valid)
+4.  final keyword: BuritoJava has FinalVarDeclaration, TACoJava has none
+5.  MainClass: BuritoJava = single PrintStatement; TACoJava = VarDecl* + Statement*
+6.  VarDeclaration: BuritoJava = Simple|Final; TACoJava = simple only (Type Id ;)
+7.  return: BuritoJava = return Expression; TACoJava = return Identifier
+8.  Binary ops: BuritoJava = PrimaryExpr op PrimaryExpr; TACoJava = Identifier op Identifier
+9.  ArrayAssign: BuritoJava = Id[Expression]=Expression; TACoJava = Id[Id]=Id
+10. FieldAssign: BuritoJava = Expression.Id=Expression; TACoJava = Id.Id=Id
+11. if/while: BuritoJava = if(Expression)/while(Expression); TACoJava = if(Id)/while(Id)
+12. println: BuritoJava = println(Expression); TACoJava = println(Identifier)
+13. FieldRead: TACoJava adds FieldRead (Id.Id) - absent in BuritoJava
+14. NotExpression: BuritoJava = !(MessageSend|PrimExpr); TACoJava = !Identifier
+15. BracketExpression: BuritoJava has (Expression); TACoJava removes it entirely
+16. ExpressionList/ArgList: BuritoJava = Expression,Expression; TACoJava = Id,Id
+17. ArrayAlloc: BuritoJava = new int[Expression]; TACoJava = new int[Identifier]
+18. ArrayLookup: BuritoJava = PrimExpr[PrimExpr]; TACoJava = Id[Id]
+19. ArrayLength: BuritoJava = PrimExpr.length; TACoJava = Id.length
+
+=== Prompt 12: Targeted Test Cases for & and | Operators ===
+Created 13 new test cases targeting specific nuances:
+- TC13_and: Basic AND (true & true) -> 1
+- TC14_or: Basic OR (false | true) -> 10
+- TC15_and_or_nested: Nested (a & c) | b -> 100
+- TC16_and_shortcircuit: All 4 AND truth table combos (F&T, T&F, T&T, F&F) -> 100
+- TC17_or_combinations: All 4 OR truth table combos (F|T, T|F, F|F, T|T) -> 1011
+- TC18_and_with_method: AND with method call results -> 77
+- TC19_field_read: Field read via getter (FieldRead nuance) -> 30
+- TC20_compare_complex: Compare operator in if condition -> 1
+- TC21_not_method: NOT on method call result !(c.check(10)) -> 42
+- TC22_array_alloc_expr: Array allocation with identifier size -> 100
+- TC23_final_complex: Multiple final declarations with expression init -> 30
+- TC24_while_complex_cond: While loop with compare condition -> 10
+- TC25_bracket_expr: Bracket expression removal (a+b)*c -> 25
+
+All 25 test cases pass: Valid TACoJava + semantically equivalent output.
+
+=== Prompt 13: Sample Programs & this-handling Optimization ===
+Tested with professor's sample programs (Factorial, BinarySearch, MoreThan4).
+
+Key fix: visit(ThisExpression) now returns "this" directly instead of creating a temp.
+- "this" is valid in TACoJava PrimaryExpression (used directly in MessageSend receiver)
+- Binary op visitors now use ensureId() to create temps for "this" when needed as Identifier
+- ensureId() auto-detects "this" and uses current class name as temp type
+- Matches expected output pattern: this.ComputeFac(...) instead of t2 = this; t2.ComputeFac(...)
+
+Additional corner case tests (TC26-TC31):
+- TC26_if_msg_cond: if condition is a MessageSend result -> 10
+- TC27_nested_if: nested if-else -> 2
+- TC28_field_assign_this: this.field = expr with field read -> 300
+- TC29_empty_method: method with no vars/stmts, just return -> 42
+- TC30_multi_class: multiple classes with inheritance -> 30
+- TC31_for_nested: nested for loops -> 9
+
+FINAL RESULTS: 34/34 passed (31 custom tests + 3 sample programs).
+All produce valid TACoJava and semantically equivalent output.
